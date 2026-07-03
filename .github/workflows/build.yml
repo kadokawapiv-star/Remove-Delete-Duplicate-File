@@ -1,10 +1,9 @@
-name: Build Executables
+name: Build and Release Executables
 
 on:
   push:
-    branches: [ "main" ]
-  pull_request:
-    branches: [ "main" ]
+    tags:
+      - 'v*'
   workflow_dispatch:
 
 jobs:
@@ -32,22 +31,45 @@ jobs:
       if: runner.os == 'macOS'
       run: |
         pyinstaller --noconfirm --windowed --name "DuplicateFileSweeper" main.py
+        cd dist
+        zip -r DuplicateFileSweeper-macOS.zip DuplicateFileSweeper.app
         
     - name: Build Windows Exe
       if: runner.os == 'Windows'
       run: |
         pyinstaller --noconfirm --onefile --windowed --name "DuplicateFileSweeper" main.py
+        Compress-Archive -Path dist\DuplicateFileSweeper.exe -DestinationPath dist\DuplicateFileSweeper-Windows.zip
         
     - name: Upload macOS Artifact
       if: runner.os == 'macOS'
       uses: actions/upload-artifact@v4
       with:
         name: DuplicateFileSweeper-macOS
-        path: dist/DuplicateFileSweeper.app
+        path: dist/DuplicateFileSweeper-macOS.zip
         
     - name: Upload Windows Artifact
       if: runner.os == 'Windows'
       uses: actions/upload-artifact@v4
       with:
         name: DuplicateFileSweeper-Windows
-        path: dist/DuplicateFileSweeper.exe
+        path: dist/DuplicateFileSweeper-Windows.zip
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+          
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v1
+        with:
+          name: Release ${{ github.ref_name }}
+          files: artifacts/*
+          draft: false
+          prerelease: false
